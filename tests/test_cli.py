@@ -99,6 +99,7 @@ def test_build_universe_accepts_date_range(tmp_path):
         "data",
         start_date=date(2024, 1, 1),
         end_date=date(2024, 1, 31),
+        incremental=True,
     )
     assert "built: 20, skipped: 2" in result.output
 
@@ -382,3 +383,42 @@ def test_sync_all_includes_options_tables():
 
     assert result.exit_code == 0
     pipeline.run_all.assert_called_once_with(start_date=None, end_date=None)
+
+def test_build_universe_force_disables_incremental(tmp_path):
+    runner = CliRunner()
+    cfg = MagicMock()
+    cfg.data_dir = "data"
+    cfg.log_path = tmp_path / "pipeline.log"
+
+    with (
+        patch("zer0share.cli.load_config", return_value=cfg),
+        patch("zer0share.cli.build_universes_range") as mock_build_range,
+    ):
+        mock_build_range.return_value = {
+            "start_date": date(2024, 1, 1),
+            "end_date": date(2024, 1, 31),
+            "trading_days": 22,
+            "built_days": 22,
+            "skipped_days": 0,
+            "counts": {"univ_trade_base": 100},
+        }
+        result = runner.invoke(
+            cli,
+            [
+                "build-universe",
+                "--start-date",
+                "20240101",
+                "--end-date",
+                "20240131",
+                "--force",
+            ],
+        )
+
+    assert result.exit_code == 0
+    mock_build_range.assert_called_once_with(
+        "data",
+        start_date=date(2024, 1, 1),
+        end_date=date(2024, 1, 31),
+        incremental=False,
+    )
+

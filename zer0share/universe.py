@@ -11,12 +11,14 @@ from zer0share.storage import read_trade_cal, write_universe
 FIRST_UNIVERSE_DATE = dt.date(2016, 1, 1)
 PROGRESS_INTERVAL = 50
 BASE_UNIVERSES = ("univ_research_base", "univ_trade_base")
+TRADE_MAINBOARD_UNIVERSE = "univ_trade_mainboard"
+MAINBOARD_EXCHANGES = frozenset({"SSE", "SZSE"})
 INDEX_UNIVERSES = {
     "univ_trade_hs300": "399300.SZ",
     "univ_trade_zz500": "000905.SH",
     "univ_trade_zz1000": "000852.SH",
 }
-UNIVERSE_NAMES = (*BASE_UNIVERSES, *INDEX_UNIVERSES.keys())
+UNIVERSE_NAMES = (*BASE_UNIVERSES, TRADE_MAINBOARD_UNIVERSE, *INDEX_UNIVERSES.keys())
 
 
 def build_universes_range(
@@ -84,9 +86,15 @@ def build_universes_range(
 def build_universes(data_dir: str | Path, trade_date: dt.date) -> dict[str, int]:
     data_path = Path(data_dir)
     detail = build_universe_detail(data_path, trade_date)
+    mainboard_mask = (
+        detail["in_trade_base"]
+        & detail["market"].astype(str).eq("主板")
+        & detail["exchange"].isin(MAINBOARD_EXCHANGES)
+    )
     outputs = {
         "univ_research_base": detail.loc[detail["in_research_base"], ["trade_date", "ts_code"]],
         "univ_trade_base": detail.loc[detail["in_trade_base"], ["trade_date", "ts_code"]],
+        TRADE_MAINBOARD_UNIVERSE: detail.loc[mainboard_mask, ["trade_date", "ts_code"]],
     }
 
     for universe_name, index_code in INDEX_UNIVERSES.items():
@@ -94,17 +102,17 @@ def build_universes(data_dir: str | Path, trade_date: dt.date) -> dict[str, int]
         mask = detail["in_trade_base"] & detail["ts_code"].isin(members)
         outputs[universe_name] = detail.loc[mask, ["trade_date", "ts_code"]]
 
-    counts = {}
+    counts = {name: len(df) for name, df in outputs.items()}
+    _guard_against_empty_base_universe(trade_date, detail, counts)
+
     for name, df in outputs.items():
         result = df.assign(universe=name).loc[:, ["trade_date", "universe", "ts_code"]]
         write_universe(data_path, name, trade_date, result)
-        counts[name] = len(result)
     logger.info(
         "build_universe 单日完成: "
         f"{trade_date}, " + ", ".join(f"{name}={count}" for name, count in counts.items())
     )
     return counts
-
 
 def _open_trading_days(data_dir: Path, start: dt.date, end: dt.date) -> list[dt.date]:
     trade_cal = read_trade_cal(data_dir, "SSE")
@@ -116,7 +124,7 @@ def _open_trading_days(data_dir: Path, start: dt.date, end: dt.date) -> list[dt.
     mask = (
         (cal_dates >= start)
         & (cal_dates <= end)
-        & (trade_cal["is_open"] == True)
+        & trade_cal["is_open"]
     )
     return sorted(cal_dates[mask].tolist())
 
@@ -124,7 +132,9 @@ def _open_trading_days(data_dir: Path, start: dt.date, end: dt.date) -> list[dt.
 def _universe_partitions_exist(data_dir: Path, trade_date: dt.date) -> bool:
     date_part = f"date={trade_date.strftime('%Y%m%d')}"
     return all(
-        (data_dir / "stock" / "universe" / f"name={name}" / date_part / "data.parquet").exists()
+        _is_nonempty_universe_partition(
+            data_dir / "stock" / "universe" / f"name={name}" / date_part / "data.parquet"
+        )
         for name in UNIVERSE_NAMES
     )
 
@@ -166,7 +176,10 @@ def _default_range_start(data_dir: Path, end: dt.date, incremental: bool) -> dt.
 
 def _latest_complete_universe_date(data_dir: Path) -> dt.date | None:
     available_dates = [
-        _partition_dates(data_dir / "stock" / "universe" / f"name={name}")
+        _partition_dates(
+            data_dir / "stock" / "universe" / f"name={name}",
+            require_nonempty=True,
+        )
         for name in UNIVERSE_NAMES
     ]
     if any(not dates for dates in available_dates):
@@ -175,11 +188,13 @@ def _latest_complete_universe_date(data_dir: Path) -> dt.date | None:
     return max(common_dates) if common_dates else None
 
 
-def _partition_dates(table_dir: Path) -> set[dt.date]:
+def _partition_dates(table_dir: Path, require_nonempty: bool = False) -> set[dt.date]:
     if not table_dir.exists():
         return set()
     dates = set()
     for path in table_dir.glob("date=*/data.parquet"):
+        if require_nonempty and pd.read_parquet(path, columns=["ts_code"]).empty:
+            continue
         value = path.parent.name.removeprefix("date=")
         try:
             dates.add(pd.to_datetime(value, format="%Y%m%d").date())
@@ -254,6 +269,42 @@ def build_universe_detail(data_dir: str | Path, trade_date: dt.date) -> pd.DataF
         & df["passes_trade_mv"]
     )
     return df
+
+
+def _guard_against_empty_base_universe(
+    trade_date: dt.date,
+    detail: pd.DataFrame,
+    counts: dict[str, int],
+) -> None:
+    research_count = counts["univ_research_base"]
+    trade_count = counts["univ_trade_base"]
+    if research_count > 0 and trade_count > 0:
+        return
+
+    diagnostics = {
+        "rows": len(detail),
+        "daily_kline_rows": int(detail["amount"].notna().sum()),
+        "daily_basic_rows": int(detail["total_mv"].notna().sum()),
+        "avg_amount_20d_rows": int(detail["avg_amount_20d"].notna().sum()),
+        "liquidity_rows": int(detail["has_amount_liquidity"].sum()),
+        "listed_rows": int((detail["is_listed"] & detail["is_not_delisted"]).sum()),
+        "research_base_rows": research_count,
+        "trade_base_rows": trade_count,
+    }
+    payload = ", ".join(f"{key}={value}" for key, value in diagnostics.items())
+    raise RuntimeError(
+        f"build_universe produced empty base universe for {trade_date}: {payload}"
+    )
+
+
+
+def _is_nonempty_universe_partition(path: Path) -> bool:
+    if not path.exists():
+        return False
+    if pd.read_parquet(path, columns=["ts_code"]).empty:
+        logger.warning(f"build_universe 检测到空分区，视为未完成: {path}")
+        return False
+    return True
 
 
 def _read_basic(data_dir: Path) -> pd.DataFrame:

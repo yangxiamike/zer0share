@@ -2,8 +2,6 @@ import datetime as dt
 from pathlib import Path
 
 import click
-from loguru import logger
-
 from zer0share.config import load_config
 from zer0share.fetcher import TushareFetcher
 from zer0share.logging import init_logger
@@ -134,10 +132,12 @@ def sync(
 @click.option("--date", "trade_date", default=None, callback=_validate_date)
 @click.option("--start-date", default=None, callback=_validate_date)
 @click.option("--end-date", default=None, callback=_validate_date)
+@click.option("--force", is_flag=True, default=False)
 def build_universe_cmd(
     trade_date: str | None,
     start_date: str | None,
     end_date: str | None,
+    force: bool,
 ) -> None:
     """构建股票池。"""
     if trade_date is not None and (start_date is not None or end_date is not None):
@@ -155,6 +155,7 @@ def build_universe_cmd(
         cfg.data_dir,
         start_date=_parse_date(start_date) if start_date is not None else None,
         end_date=_parse_date(end_date) if end_date is not None else None,
+        incremental=not force,
     )
     click.echo(
         f"range: {summary['start_date']} ~ {summary['end_date']}, "
