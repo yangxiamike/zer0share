@@ -1,6 +1,6 @@
 interface:
   display_name: "zer0share Data"
-  short_description: "本地 Tushare-like 金融数据查询"
-  default_prompt: "Use $zer0share-data to query local zer0share market data and summarize the result."
+  short_description: "本地 zer0share 市场数据查询"
+  default_prompt: "Use $zer0share-data for Chinese market-data requests that should be answered from local zer0share Parquet/DuckDB data, not live Tushare. Prefer zer0share.pro_api()/pro.query(), and surface real sync/build commands when local data is missing."
 policy:
   allow_implicit_invocation: true

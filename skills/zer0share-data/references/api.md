@@ -4,6 +4,12 @@ This reference lists the local Tushare-like interfaces exposed by `zer0share.pro
 
 All date strings use `YYYYMMDD`. Common optional parameters are `fields`, `limit`, and `offset` unless noted.
 
+General rules:
+
+- `trade_date` cannot be combined with `start_date` or `end_date`.
+- Most missing-table cases raise `FileNotFoundError` with a sync/build hint.
+- `pro_api("config/settings.toml")` fails before any query if the config file is missing.
+
 ## Entry Points
 
 ```python
@@ -15,6 +21,12 @@ df = pro.query("daily", ts_code="000001.SZ", start_date="20240101", end_date="20
 ```
 
 `pro_api(config_path="config/settings.toml")` loads `data_dir` from the zer0share config.
+
+Dynamic aliases accepted by `pro.query(...)`:
+
+- `"sw_classify"` -> `index_classify(...)`
+- `"sw_member"` -> `index_member_all(...)`
+- `"ci_member"` -> `ci_index_member(...)`
 
 ## Calendar
 
@@ -62,7 +74,7 @@ df = pro.query("daily", ts_code="000001.SZ", start_date="20240101", end_date="20
 
 - `universe(universe=None, ts_code=None, trade_date=None, start_date=None, end_date=None, fields=None, limit=None, offset=None)`
   - Local build target: `build-universe`
-  - Available universes include `univ_research_base`, `univ_trade_base`, `univ_trade_hs300`, `univ_trade_zz500`, and `univ_trade_zz1000` when built.
+  - Available universes include `univ_research_base`, `univ_trade_base`, `univ_trade_mainboard`, `univ_trade_hs300`, `univ_trade_zz500`, and `univ_trade_zz1000` when built.
 
 - `pro_bar(ts_code, start_date=None, end_date=None, asset="E", adj=None, freq="D", trade_date=None, ma=None, limit=None, offset=None)`
   - Uses local `daily` and `adj_factor`.
@@ -118,6 +130,7 @@ df = pro.query("daily", ts_code="000001.SZ", start_date="20240101", end_date="20
 - `fut_weekly(ts_code=None, trade_date=None, start_date=None, end_date=None, exchange=None, fields=None, limit=None, offset=None)`
   - Local sync table: `fut_weekly`
   - Futures weekly bars.
+  - Query support exists in the local API, but the current CLI `sync --table` choices do not expose `fut_weekly`; do not promise a verified CLI sync command for this table.
 
 - `fut_monthly(ts_code=None, trade_date=None, start_date=None, end_date=None, exchange=None, fields=None, limit=None, offset=None)`
   - Local sync table: `fut_monthly`
@@ -144,4 +157,3 @@ df = pro.query("daily", ts_code="000001.SZ", start_date="20240101", end_date="20
 ## Unsupported Tushare Areas
 
 zer0share does not currently expose local finance statements, macro data, realtime quotes, news, announcements, funds, Hong Kong stocks, or US stocks. If users ask for these, state that the local skill cannot answer from current synced zer0share data.
-
