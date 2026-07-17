@@ -65,6 +65,99 @@ def test_sync_end_date_requires_start_date():
     assert "--end-date requires --start-date" in result.output
 
 
+def test_sync_index_weight_accepts_target_index_code():
+    runner = CliRunner()
+    pipeline = _make_mock_pipeline()
+
+    with patch("zer0share.cli._make_pipeline", return_value=pipeline):
+        result = runner.invoke(
+            cli,
+            [
+                "sync",
+                "--table",
+                "index_weight",
+                "--index-code",
+                "000016.SH",
+                "--start-date",
+                "20180928",
+                "--end-date",
+                "20211231",
+            ],
+        )
+
+    assert result.exit_code == 0
+    pipeline.run.assert_called_once_with(
+        "index_weight",
+        start_date="20180928",
+        end_date="20211231",
+        index_code="000016.SH",
+    )
+
+
+def test_sync_index_code_rejects_non_index_weight_table():
+    runner = CliRunner()
+
+    result = runner.invoke(
+        cli,
+        [
+            "sync",
+            "--table",
+            "daily_kline",
+            "--index-code",
+            "000016.SH",
+            "--start-date",
+            "20180928",
+            "--end-date",
+            "20211231",
+        ],
+    )
+
+    assert result.exit_code != 0
+    assert "--index-code requires --table index_weight" in result.output
+
+
+def test_sync_index_code_requires_explicit_end_date():
+    runner = CliRunner()
+
+    result = runner.invoke(
+        cli,
+        [
+            "sync",
+            "--table",
+            "index_weight",
+            "--index-code",
+            "000016.SH",
+            "--start-date",
+            "20180928",
+        ],
+    )
+
+    assert result.exit_code != 0
+    assert "--index-code requires both --start-date and --end-date" in result.output
+
+
+def test_sync_index_code_rejects_unknown_code():
+    runner = CliRunner()
+
+    result = runner.invoke(
+        cli,
+        [
+            "sync",
+            "--table",
+            "index_weight",
+            "--index-code",
+            "000017.SH",
+            "--start-date",
+            "20180928",
+            "--end-date",
+            "20211231",
+        ],
+    )
+
+    assert result.exit_code != 0
+    assert "Invalid value for '--index-code'" in result.output
+
+
 def test_build_universe_accepts_date_range(tmp_path):
     runner = CliRunner()
     cfg = MagicMock()
@@ -421,4 +514,3 @@ def test_build_universe_force_disables_incremental(tmp_path):
         end_date=date(2024, 1, 31),
         incremental=False,
     )
-

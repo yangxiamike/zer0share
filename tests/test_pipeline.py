@@ -582,6 +582,69 @@ def test_sync_index_weight_does_not_use_global_meta_for_new_index_meta(pipeline,
     assert pipeline._runtime.meta.get_last_date("index_weight:399300.SZ") == "20240131"
 
 
+def test_sync_index_weight_targets_one_code_without_updating_global_meta(pipeline, cfg, fetcher):
+    def fetch_index_weight(index_code, start, end):
+        return pd.DataFrame({
+            "index_code": [index_code],
+            "con_code": ["600000.SH"],
+            "trade_date": [end],
+            "weight": [1.0],
+        })
+
+    fetcher.fetch_index_weight.side_effect = fetch_index_weight
+
+    with patch("zer0share.sync.index.time.sleep"):
+        pipeline.run(
+            "index_weight",
+            start_date="20180928",
+            end_date="20181031",
+            index_code="000016.SH",
+        )
+
+    assert [
+        call.args for call in fetcher.fetch_index_weight.call_args_list
+    ] == [
+        ("000016.SH", "20180928", "20180930"),
+        ("000016.SH", "20181001", "20181031"),
+    ]
+    assert pipeline._runtime.meta.get_last_date("index_weight:000016.SH") == "20181031"
+    assert pipeline._runtime.meta.get_last_date("index_weight") is None
+
+
+def test_sync_index_weight_rejects_out_of_range_response_before_writing(pipeline, cfg, fetcher):
+    fetcher.fetch_index_weight.return_value = pd.DataFrame({
+        "index_code": ["000016.SH"],
+        "con_code": ["600000.SH"],
+        "trade_date": ["20220131"],
+        "weight": [1.0],
+    })
+
+    with (
+        patch("zer0share.sync.index.time.sleep"),
+        pytest.raises(ValueError, match="返回日期超出请求窗口"),
+    ):
+        pipeline.run(
+            "index_weight",
+            start_date="20211201",
+            end_date="20211231",
+            index_code="000016.SH",
+        )
+
+    target_dir = cfg.data_dir / "index" / "index_weight" / "index_code=000016.SH"
+    assert not target_dir.exists()
+    assert pipeline._runtime.meta.get_last_date("index_weight:000016.SH") is None
+
+
+def test_sync_index_weight_rejects_unsupported_target_code(pipeline):
+    with pytest.raises(ValueError, match="unsupported index_weight target"):
+        pipeline.run(
+            "index_weight",
+            start_date="20180928",
+            end_date="20211231",
+            index_code="../outside",
+        )
+
+
 # ---------------------------------------------------------------------------
 # 6. sync_industry
 # ---------------------------------------------------------------------------

@@ -11,6 +11,7 @@ from zer0share.sync import SyncRuntime
 from zer0share.sync._jobs import SyncJob
 
 INDEX_CODES = ["399300.SZ", "000905.SH", "000852.SH"]
+INDEX_WEIGHT_TARGET_CODES = (*INDEX_CODES, "000016.SH")
 
 
 def _index_weight_meta_key(index_code: str) -> str:
@@ -25,41 +26,68 @@ class IndexWeightSyncJob(SyncJob):
         self._fetch = fetch
         self._store = store
 
-    def run(self, rt: SyncRuntime, start_date=None, end_date=None) -> None:
+    def run(
+        self,
+        rt: SyncRuntime,
+        start_date=None,
+        end_date=None,
+        index_code: str | None = None,
+    ) -> None:
         today = rt.calendar.today()
         end = end_date or today
         if start_date is not None and start_date > end:
             raise ValueError("start_date must be on or before end_date")
+        if index_code is not None and index_code not in INDEX_WEIGHT_TARGET_CODES:
+            raise ValueError(f"unsupported index_weight target: {index_code}")
 
         success = empty_months = skipped_existing = requests = 0
         coverage_dates = []
+        target_codes = [index_code] if index_code is not None else INDEX_CODES
 
-        for index_code in INDEX_CODES:
-            meta_key = _index_weight_meta_key(index_code)
+        for target_code in target_codes:
+            meta_key = _index_weight_meta_key(target_code)
             last = rt.meta.get_last_date(meta_key)
             start = start_date or (dateutil.add_days(last, 1) if last else INDEX_WEIGHT_SPEC.first_date)
             if start > end:
-                logger.info(f"index_weight {index_code} 已覆盖到 {last}，无需同步")
+                logger.info(f"index_weight {target_code} 已覆盖到 {last}，无需同步")
                 if last is not None:
                     coverage_dates.append(last)
                 continue
 
             ranges = dateutil.month_ranges(start, end)
-            logger.info(f"index_weight {index_code} 同步开始: {start} ~ {end}, 共 {len(ranges)} 个月度窗口")
+            logger.info(f"index_weight {target_code} 同步开始: {start} ~ {end}, 共 {len(ranges)} 个月度窗口")
             try:
                 for processed, (month_start, month_end) in enumerate(ranges, start=1):
-                    df = self._fetch(index_code, month_start, month_end)
+                    df = self._fetch(target_code, month_start, month_end)
                     requests += 1
                     time.sleep(0.2)
                     if df.empty:
                         empty_months += 1
                     else:
+                        response_codes = set(df["index_code"].astype(str))
+                        if response_codes != {target_code}:
+                            raise ValueError(
+                                f"index_weight 返回了非目标指数: "
+                                f"expected={target_code}, actual={sorted(response_codes)}"
+                            )
+                        trade_dates = df["trade_date"].astype(str)
+                        invalid_dates = trade_dates[
+                            ~trade_dates.str.fullmatch(r"\d{8}")
+                            | (trade_dates < month_start)
+                            | (trade_dates > month_end)
+                        ]
+                        if not invalid_dates.empty:
+                            raise ValueError(
+                                f"index_weight 返回日期超出请求窗口 "
+                                f"{month_start}~{month_end}: "
+                                f"{sorted(invalid_dates.unique().tolist())}"
+                            )
                         for trade_date_value, part in df.groupby("trade_date"):
                             trade_date = str(trade_date_value)
-                            if self._store.exists(index_code, trade_date):
+                            if self._store.exists(target_code, trade_date):
                                 skipped_existing += 1
                                 continue
-                            self._store.write(index_code, trade_date, part)
+                            self._store.write(target_code, trade_date, part)
                             success += 1
                     if processed == len(ranges) or processed % 50 == 0:
                         percent = processed / len(ranges) * 100
@@ -71,11 +99,11 @@ class IndexWeightSyncJob(SyncJob):
                 rt.meta.update_last_date(meta_key, frontier)
                 coverage_dates.append(frontier)
             except Exception as e:
-                logger.error(f"index_weight {index_code} 同步失败: {e}")
-                rt.notifier.send(f"index_weight 同步失败\n指数：{index_code}｜{e}")
+                logger.error(f"index_weight {target_code} 同步失败: {e}")
+                rt.notifier.send(f"index_weight 同步失败\n指数：{target_code}｜{e}")
                 raise
 
-        if coverage_dates:
+        if coverage_dates and index_code is None:
             rt.meta.update_last_date("index_weight", min(coverage_dates))
 
         msg = (

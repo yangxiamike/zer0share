@@ -21,10 +21,16 @@ class Pipeline:
             for job in module.build_jobs(cfg, fetcher):
                 self._registry[job.table_name] = job
 
-    def run(self, table_name: str, start_date: str | None = None, end_date: str | None = None) -> None:
+    def run(
+        self,
+        table_name: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        **kwargs,
+    ) -> None:
         if table_name not in self._registry:
             raise ValueError(f"未知表: {table_name}")
-        self._registry[table_name].run(self._runtime, start_date, end_date)
+        self._registry[table_name].run(self._runtime, start_date, end_date, **kwargs)
 
     def run_all(self, start_date: str | None = None, end_date: str | None = None) -> None:
         for job in self._registry.values():

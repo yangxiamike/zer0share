@@ -8,6 +8,7 @@ from zer0share.logging import init_logger
 from zer0share.notifier import Notifier
 from zer0share.pipeline import Pipeline
 from zer0share.storage import MetaStore
+from zer0share.sync.index import INDEX_WEIGHT_TARGET_CODES
 from zer0share.universe import build_universes, build_universes_range
 
 
@@ -90,6 +91,12 @@ SYNC_TABLES = [
 @click.option("--options", "sync_options", is_flag=True, default=False)
 @click.option("--start-date", default=None, callback=_validate_date)
 @click.option("--end-date", default=None, callback=_validate_date)
+@click.option(
+    "--index-code",
+    default=None,
+    type=click.Choice(INDEX_WEIGHT_TARGET_CODES),
+    help="仅用于 --table index_weight，定向同步单个指数。",
+)
 def sync(
     table: str | None,
     sync_all: bool,
@@ -98,12 +105,23 @@ def sync(
     sync_options: bool,
     start_date: str | None,
     end_date: str | None,
+    index_code: str | None,
 ) -> None:
     """同步数据。"""
     if end_date is not None and start_date is None:
         raise click.UsageError("--end-date requires --start-date")
     if start_date is not None and end_date is not None and end_date < start_date:
         raise click.UsageError("--end-date must be on or after --start-date")
+    if index_code is not None and (
+        table != "index_weight"
+        or sync_all
+        or sync_stock
+        or sync_futures
+        or sync_options
+    ):
+        raise click.UsageError("--index-code requires --table index_weight")
+    if index_code is not None and (start_date is None or end_date is None):
+        raise click.UsageError("--index-code requires both --start-date and --end-date")
 
     with _make_pipeline() as pipeline:
         if table is not None and (start_date is not None or end_date is not None):
@@ -123,7 +141,15 @@ def sync(
             for t in OPTIONS_TABLES:
                 pipeline.run(t, start_date=start_date, end_date=end_date)
         elif table is not None:
-            pipeline.run(table, start_date=start_date, end_date=end_date)
+            if index_code is not None:
+                pipeline.run(
+                    table,
+                    start_date=start_date,
+                    end_date=end_date,
+                    index_code=index_code,
+                )
+            else:
+                pipeline.run(table, start_date=start_date, end_date=end_date)
         else:
             raise click.UsageError("需要指定 --table、--stock、--futures、--options 或 --all")
 
