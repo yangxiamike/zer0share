@@ -77,6 +77,7 @@ uv run python main.py sync --table basic        # 股票基础信息
 uv run python main.py sync --table daily_kline  # 日线行情（依赖交易日历）
 uv run python main.py sync --table adj_factor   # 复权因子（依赖交易日历）
 uv run python main.py sync --table daily_basic  # 每日指标：总市值、流通市值等
+uv run python main.py sync --table moneyflow    # 个股分单资金流向（报告可计算机构净流入）
 uv run python main.py sync --table stock_st     # 每日 ST 股票列表
 uv run python main.py sync --table suspend_d    # 每日停牌列表
 uv run python main.py sync --table stk_limit    # 每日涨跌停价格

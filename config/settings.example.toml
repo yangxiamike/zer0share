@@ -21,6 +21,7 @@ daily_kline       = "16:10"
 
 # 收盘后第二波 — 每日指标及其余数据（3min 间隔，17:05~17:56）
 daily_basic       = "17:05"   # 15:00~17:00 ready
+moneyflow         = "17:06"   # 日度个股资金流，供行业资金雷达使用
 suspend_d         = "17:08"
 index_daily       = "17:11"
 index_weight      = "17:14"

@@ -262,11 +262,38 @@ def test_query_dispatches_to_named_api(tmp_path):
     ]
 
 
-def test_unknown_query_api_raises_value_error(tmp_path):
+def test_moneyflow_filters_codes_and_dates(tmp_path):
     pro = LocalPro(tmp_path)
+    DailyPartitionStore(tmp_path / "stock" / "moneyflow").write(
+        "20240102",
+        pd.DataFrame(
+            {
+                "ts_code": ["000001.SZ", "600000.SH"],
+                "trade_date": ["20240102", "20240102"],
+                "buy_sm_vol": [1.0, 1.0], "buy_sm_amount": [2.0, 2.0],
+                "sell_sm_vol": [1.0, 1.0], "sell_sm_amount": [2.0, 2.0],
+                "buy_md_vol": [1.0, 1.0], "buy_md_amount": [2.0, 2.0],
+                "sell_md_vol": [1.0, 1.0], "sell_md_amount": [2.0, 2.0],
+                "buy_lg_vol": [3.0, 4.0], "buy_lg_amount": [30.0, 40.0],
+                "sell_lg_vol": [1.0, 2.0], "sell_lg_amount": [10.0, 20.0],
+                "buy_elg_vol": [2.0, 3.0], "buy_elg_amount": [20.0, 30.0],
+                "sell_elg_vol": [1.0, 1.0], "sell_elg_amount": [10.0, 10.0],
+                "net_mf_vol": [3.0, 4.0], "net_mf_amount": [30.0, 40.0],
+            }
+        ),
+    )
 
-    with pytest.raises(ValueError, match="unknown api"):
-        pro.query("moneyflow")
+    result = pro.query(
+        "moneyflow",
+        ts_code="000001.SZ",
+        trade_date="20240102",
+        fields="ts_code,trade_date,buy_lg_amount,sell_elg_amount",
+    )
+
+    assert result.to_dict("records") == [{
+        "ts_code": "000001.SZ", "trade_date": "20240102",
+        "buy_lg_amount": 30.0, "sell_elg_amount": 10.0,
+    }]
 
 
 def test_unknown_field_raises_value_error(tmp_path):

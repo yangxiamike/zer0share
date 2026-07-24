@@ -40,6 +40,10 @@ df = pro.query("daily", ts_code="000001.SZ", start_date="20240101", end_date="20
   - Local sync table: `daily_basic`
   - Daily valuation and fundamental indicators.
 
+- `moneyflow(ts_code=None, trade_date=None, start_date=None, end_date=None, fields=None, limit=None, offset=None)`
+  - Local sync table: `moneyflow`
+  - Daily order-size moneyflow. Amount fields use Tushare's thousand-yuan unit.
+
 - `stock_st(ts_code=None, trade_date=None, start_date=None, end_date=None, fields=None, limit=None, offset=None)`
   - Local sync table: `stock_st`
   - ST and delisting-risk flags.

@@ -1,5 +1,5 @@
 from zer0share.catalog import (
-    ADJ_FACTOR_SPEC, BASIC_SPEC, DAILY_BASIC_SPEC, DAILY_KLINE_SPEC,
+    ADJ_FACTOR_SPEC, BASIC_SPEC, DAILY_BASIC_SPEC, DAILY_KLINE_SPEC, MONEYFLOW_SPEC,
     STK_LIMIT_SPEC, STOCK_ST_SPEC, SUSPEND_D_SPEC,
 )
 from zer0share.storage import DailyPartitionStore, SnapshotStore
@@ -29,6 +29,11 @@ def build_jobs(cfg, fetcher) -> list[SyncJob]:
             table_name=DAILY_BASIC_SPEC.name, spec=DAILY_BASIC_SPEC,
             fetch=fetcher.fetch_daily_basic,
             store=DailyPartitionStore(d / "stock" / "daily_basic"),
+        ),
+        DailySyncJob(
+            table_name=MONEYFLOW_SPEC.name, spec=MONEYFLOW_SPEC,
+            fetch=fetcher.fetch_moneyflow,
+            store=DailyPartitionStore(d / "stock" / "moneyflow"),
         ),
         DailySyncJob(
             table_name=STOCK_ST_SPEC.name, spec=STOCK_ST_SPEC,

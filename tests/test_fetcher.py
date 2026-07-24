@@ -5,6 +5,7 @@ from datetime import date
 from unittest.mock import patch
 
 from zer0share.fetcher import TushareFetcher
+from zer0share.schema import MONEYFLOW_COLS
 
 
 BASIC_COLS = [
@@ -162,6 +163,22 @@ def test_fetch_daily_kline_returns_empty_on_no_data(mock_pro):
     fetcher = TushareFetcher("fake_token")
     df = fetcher.fetch_daily_kline(date(2024, 1, 1))
     assert df.empty
+
+
+def test_fetch_moneyflow_requests_documented_fields(mock_pro):
+    row = {column: 1.0 for column in MONEYFLOW_COLS}
+    row["ts_code"] = "000001.SZ"
+    row["trade_date"] = "20240102"
+    mock_pro.moneyflow.return_value = pd.DataFrame([row])
+    fetcher = TushareFetcher("fake_token")
+
+    df = fetcher.fetch_moneyflow("20240102")
+
+    assert list(df.columns) == MONEYFLOW_COLS
+    assert df.iloc[0]["buy_elg_amount"] == 1.0
+    mock_pro.moneyflow.assert_called_once_with(
+        trade_date="20240102", fields=",".join(MONEYFLOW_COLS)
+    )
 
 
 def test_fetch_daily_kline_returns_empty_when_none(mock_pro):

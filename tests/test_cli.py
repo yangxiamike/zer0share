@@ -53,6 +53,40 @@ def test_sync_daily_kline_accepts_date_range():
     )
 
 
+def test_sync_moneyflow_accepts_date_range():
+    runner = CliRunner()
+    pipeline = _make_mock_pipeline()
+
+    with patch("zer0share.cli._make_pipeline", return_value=pipeline):
+        result = runner.invoke(
+            cli,
+            ["sync", "--table", "moneyflow", "--start-date", "20240101", "--end-date", "20240131"],
+        )
+
+    assert result.exit_code == 0
+    pipeline.run.assert_called_once_with(
+        "moneyflow", start_date="20240101", end_date="20240131"
+    )
+
+
+def test_build_industry_radar_universe_command(tmp_path):
+    runner = CliRunner()
+    cfg = MagicMock()
+    cfg.data_dir = "data"
+    cfg.log_path = tmp_path / "pipeline.log"
+
+    with (
+        patch("zer0share.cli.load_config", return_value=cfg),
+        patch("zer0share.cli.build_industry_radar_universe", return_value=4321) as build,
+    ):
+        result = runner.invoke(
+            cli, ["build-industry-radar-universe", "--date", "20260723"]
+        )
+    assert result.exit_code == 0
+    build.assert_called_once_with("data", "20260723")
+    assert "4321" in result.output
+
+
 def test_sync_end_date_requires_start_date():
     runner = CliRunner()
 

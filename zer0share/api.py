@@ -41,6 +41,10 @@ class LocalPro:
         _check_dates(kwargs)
         return stock.daily_basic(self._ctx, **kwargs)
 
+    def moneyflow(self, **kwargs):
+        _check_dates(kwargs)
+        return stock.moneyflow(self._ctx, **kwargs)
+
     def stock_st(self, **kwargs):
         _check_dates(kwargs)
         return stock.stock_st(self._ctx, **kwargs)
@@ -138,6 +142,7 @@ class LocalPro:
             "daily": self.daily,
             "adj_factor": self.adj_factor,
             "daily_basic": self.daily_basic,
+            "moneyflow": self.moneyflow,
             "stock_st": self.stock_st,
             "suspend_d": self.suspend_d,
             "stk_limit": self.stk_limit,

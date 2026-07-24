@@ -5,6 +5,7 @@ from zer0share.catalog import (
     BASIC_SPEC,
     DAILY_BASIC_SPEC,
     DAILY_KLINE_SPEC,
+    MONEYFLOW_SPEC,
     STOCK_ST_SPEC,
     STK_LIMIT_SPEC,
     SUSPEND_D_SPEC,
@@ -76,6 +77,15 @@ def daily_basic(ctx: QueryContext, ts_code=None, trade_date=None,
                 limit: int | None = None, offset: int | None = None) -> pd.DataFrame:
     """Query daily fundamental indicators (PE, PB, market cap, turnover rate, etc.)."""
     return _daily_repo(ctx, DAILY_BASIC_SPEC).query(
+        ts_code, trade_date, start_date, end_date, fields, limit=limit, offset=offset
+    )
+
+
+def moneyflow(ctx: QueryContext, ts_code=None, trade_date=None,
+              start_date=None, end_date=None, fields=None,
+              limit: int | None = None, offset: int | None = None) -> pd.DataFrame:
+    """Query daily order-size moneyflow. Amounts remain in Tushare's thousand-yuan unit."""
+    return _daily_repo(ctx, MONEYFLOW_SPEC).query(
         ts_code, trade_date, start_date, end_date, fields, limit=limit, offset=offset
     )
 

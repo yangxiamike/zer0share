@@ -6,7 +6,7 @@ from loguru import logger
 import zer0share.dateutil as dateutil
 
 from zer0share.schema import (
-    BASIC_COLS, DAILY_COLS, TRADE_CAL_COLS, ADJ_FACTOR_COLS, DAILY_BASIC_COLS,
+    BASIC_COLS, DAILY_COLS, TRADE_CAL_COLS, ADJ_FACTOR_COLS, DAILY_BASIC_COLS, MONEYFLOW_COLS,
     STOCK_ST_COLS, SUSPEND_D_COLS, STK_LIMIT_COLS, INDEX_WEIGHT_COLS,
     INDEX_DAILY_COLS, SW_CLASSIFY_COLS, SW_MEMBER_COLS, CI_MEMBER_COLS,
     OPT_BASIC_COLS, OPT_DAILY_COLS, FUT_BASIC_COLS, FUT_DAILY_COLS,
@@ -69,6 +69,19 @@ class TushareFetcher:
             fields=",".join(DAILY_BASIC_COLS),
         )
         return _select_columns_or_empty(df, DAILY_BASIC_COLS)
+
+    def fetch_moneyflow(self, trade_date: str) -> pd.DataFrame:
+        """Fetch all-market daily order-size flow, then persist locally by date.
+
+        Tushare's endpoint is date-scoped rather than universe-scoped.  The
+        consumer must filter it to ``univ_research_base`` after loading.
+        """
+        logger.debug(f"拉取资金流向: {trade_date}")
+        df = self._pro.moneyflow(
+            trade_date=trade_date,
+            fields=",".join(MONEYFLOW_COLS),
+        )
+        return _select_columns_or_empty(df, MONEYFLOW_COLS)
 
     def fetch_stock_st(self, trade_date: str) -> pd.DataFrame:
         logger.debug(f"拉取ST股票列表: {trade_date}")

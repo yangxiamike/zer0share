@@ -194,7 +194,7 @@ def test_pipeline_context_manager(cfg, fetcher, notifier):
 def test_pipeline_registry_contains_all_tables(pipeline):
     expected = {
         "trade_cal",
-        "basic", "daily_kline", "adj_factor", "daily_basic", "stock_st",
+        "basic", "daily_kline", "adj_factor", "daily_basic", "moneyflow", "stock_st",
         "suspend_d", "stk_limit", "index_weight", "index_daily",
         "industry", "ci_member",
         "fut_basic", "fut_daily", "fut_holding", "fut_wsr", "fut_settle",
@@ -203,7 +203,7 @@ def test_pipeline_registry_contains_all_tables(pipeline):
         "opt_basic", "opt_daily",
     }
     assert set(pipeline.registry.keys()) == expected
-    assert len(pipeline.registry) == 25
+    assert len(pipeline.registry) == 26
 
 
 def test_opt_daily_spec_uses_option_market_first_date(pipeline):
@@ -215,7 +215,7 @@ def test_pipeline_run_unknown_table_raises(pipeline):
         pipeline.run("nonexistent")
 
 
-def test_run_all_runs_all_25_jobs(pipeline, cfg):
+def test_run_all_runs_all_26_jobs(pipeline, cfg):
     """Smoke test: run_all() on a fully up-to-date pipeline raises no exception."""
     # Mark all tables as already synced to today so every job returns immediately
     today = "20240102"

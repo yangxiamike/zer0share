@@ -27,6 +27,7 @@ from zer0share.schema import (
     FUT_WSR_COLS,
     INDEX_DAILY_COLS,
     INDEX_WEIGHT_COLS,
+    MONEYFLOW_COLS,
     OPT_BASIC_COLS,
     OPT_DAILY_COLS,
     STOCK_ST_COLS,
@@ -84,6 +85,18 @@ DAILY_BASIC_SPEC = DailyTableSpec(
     hive_partitioning=True,
     union_by_name=True,
     first_date="19901219",
+)
+
+MONEYFLOW_SPEC = DailyTableSpec(
+    name="moneyflow",
+    path_parts=("stock", "moneyflow"),
+    columns=MONEYFLOW_COLS,
+    parquet_pattern="date=*/data.parquet",
+    sync_table="moneyflow",
+    order_by="ts_code, trade_date",
+    hive_partitioning=True,
+    union_by_name=True,
+    first_date="20100101",
 )
 
 STOCK_ST_SPEC = DailyTableSpec(

@@ -9,6 +9,10 @@ from zer0share.notifier import Notifier
 from zer0share.pipeline import Pipeline
 from zer0share.storage import MetaStore
 from zer0share.universe import build_universes, build_universes_range
+from zer0share.radar import (
+    build_industry_radar_universe,
+    export_industry_radar_panel,
+)
 
 
 def _validate_date(ctx, param, value):
@@ -62,6 +66,7 @@ STOCK_TABLES = [
     "daily_kline",
     "adj_factor",
     "daily_basic",
+    "moneyflow",
     "stock_st",
     "suspend_d",
     "stk_limit",
@@ -166,6 +171,18 @@ def build_universe_cmd(
         click.echo(f"{name}: {count}")
 
 
+@cli.command("build-industry-radar-universe")
+@click.option("--date", "report_date", required=True, callback=_validate_date)
+def build_industry_radar_universe_cmd(report_date: str) -> None:
+    """构建行业资金雷达所需的报告日冻结研究股票池。"""
+    cfg = load_config(Path("config/settings.toml"))
+    init_logger(cfg.log_path)
+    count = build_industry_radar_universe(cfg.data_dir, report_date)
+    click.echo(
+        f"univ_research_base {report_date}: {count}"
+    )
+
+
 @cli.command()
 def status() -> None:
     """显示各表最后更新时间。"""
@@ -174,6 +191,24 @@ def status() -> None:
         for table in SYNC_TABLES:
             last = store.get_last_date(table)
             click.echo(f"{table}: {last or '从未同步'}")
+
+
+@cli.command("export-industry-radar")
+@click.option("--data-dir", type=click.Path(path_type=Path), required=True)
+@click.option("--start-date", required=True, callback=_validate_date)
+@click.option("--end-date", required=True, callback=_validate_date)
+@click.option("--report-date", required=True, callback=_validate_date)
+@click.option("--output-dir", type=click.Path(path_type=Path), required=True)
+def export_industry_radar_cmd(data_dir: Path, start_date: str, end_date: str, report_date: str, output_dir: Path) -> None:
+    """导出行业资金雷达的真实股票日度输入面板和数据质量元数据。"""
+    if end_date < start_date:
+        raise click.UsageError("--end-date must be on or after --start-date")
+    quality = export_industry_radar_panel(data_dir, start_date, end_date, report_date, output_dir)
+    click.echo(
+        f"panel: {output_dir / 'industry_radar_panel.parquet'}\n"
+        f"quality: {output_dir / 'industry_radar_quality.json'}\n"
+        f"coverage: {quality.exported_stock_days}/{quality.expected_stock_days} ({quality.row_coverage:.2%})"
+    )
 
 
 @cli.command("scheduler")

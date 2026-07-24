@@ -44,6 +44,19 @@ DAILY_BASIC_COLS = [
     "circ_mv",
     "limit_status",
 ]
+# Tushare moneyflow is returned for the whole A-share market by trade date.
+# Amounts are in thousand yuan and volumes are in lots, as documented by
+# Tushare.  The report layer derives institutional net flow explicitly from
+# the large and extra-large order amounts; keeping the source fields avoids
+# baking an unreviewed definition into the storage layer.
+MONEYFLOW_COLS = [
+    "ts_code", "trade_date",
+    "buy_sm_vol", "buy_sm_amount", "sell_sm_vol", "sell_sm_amount",
+    "buy_md_vol", "buy_md_amount", "sell_md_vol", "sell_md_amount",
+    "buy_lg_vol", "buy_lg_amount", "sell_lg_vol", "sell_lg_amount",
+    "buy_elg_vol", "buy_elg_amount", "sell_elg_vol", "sell_elg_amount",
+    "net_mf_vol", "net_mf_amount",
+]
 STOCK_ST_COLS = ["ts_code", "name", "trade_date", "type", "type_name"]
 SUSPEND_D_COLS = ["ts_code", "trade_date", "suspend_timing", "suspend_type"]
 STK_LIMIT_COLS = ["trade_date", "ts_code", "pre_close", "up_limit", "down_limit"]

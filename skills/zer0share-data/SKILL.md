@@ -70,6 +70,7 @@ Map user language to local interfaces:
 - 交易日历: `trade_cal`
 - 股票行情: `daily`, `pro_bar`, `adj_factor`
 - 估值和每日指标: `daily_basic`
+- 个股资金流向: `moneyflow`（金额单位为千元；报告层可从大单和特大单字段计算机构净流入）
 - ST、停牌、涨跌停: `stock_st`, `suspend_d`, `stk_limit`
 - 指数行情和成分: `index_daily`, `index_weight`
 - 行业分类和成分: `index_classify`, `index_member_all`, `ci_index_member`
