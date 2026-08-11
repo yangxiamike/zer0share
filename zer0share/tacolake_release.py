@@ -53,8 +53,10 @@ def resolve_release(
     root = Path(lake_root).resolve()
     if not root.is_dir():
         raise FileNotFoundError(f"tacolake root not found: {root}")
-    release_dir = root / "manifests" / "releases" / release_id
+    operational_dir = root / "data" / "releases" / release_id
+    governed_dir = root / "manifests" / "releases" / release_id
     if release_version is None:
+        release_dir = operational_dir if (operational_dir / "active.json").is_file() else governed_dir
         pointer = _load_json(release_dir / "active.json", "active release pointer")
         if pointer.get("manifest_type") != "active_release_pointer":
             raise ValueError("active release pointer has an unknown manifest_type")
@@ -63,6 +65,8 @@ def resolve_release(
         manifest_path = _inside(root, pointer.get("manifest", ""), "release manifest")
         expected_version = pointer.get("release_version")
     else:
+        operational_manifest = operational_dir / release_version / "manifest.json"
+        release_dir = operational_dir if operational_manifest.is_file() else governed_dir
         manifest_path = release_dir / release_version / "manifest.json"
         expected_version = release_version
 
