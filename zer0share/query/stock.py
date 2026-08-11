@@ -34,6 +34,14 @@ from zer0share.security_code_resolution import (
 )
 
 UNIVERSE_COLS = ["trade_date", "universe", "ts_code"]
+UNIVERSE_ALIASES = {
+    "legacy_research_base_v1": "univ_research_base",
+    "legacy_trade_base_v1": "univ_trade_base",
+    "univ_trade_mainboard_v1": "univ_trade_mainboard",
+    "univ_trade_hs300_v1": "univ_trade_hs300",
+    "univ_trade_zz500_v1": "univ_trade_zz500",
+    "univ_trade_zz1000_v1": "univ_trade_zz1000",
+}
 
 
 def _base_repo(ctx: QueryContext, spec) -> BaseParquetRepository:
@@ -343,13 +351,15 @@ def universe(ctx: QueryContext, universe=None, ts_code=None, trade_date=None,
              start_date=None, end_date=None, fields=None,
              limit: int | None = None, offset: int | None = None) -> pd.DataFrame:
     """Query universe membership snapshots (which stocks belong to which universe on each date)."""
+    published = ctx.universe_dir is not None
+    universe_ctx = QueryContext(ctx.universe_dir) if published else ctx
     repo = _base_repo(
-        ctx,
+        universe_ctx,
         TableSpec(
             name="universe",
-            path_parts=("stock", "universe"),
+            path_parts=() if published else ("stock", "universe"),
             columns=UNIVERSE_COLS,
-            parquet_pattern="name=*/date=*/data.parquet",
+            parquet_pattern="*/date=*/data.parquet" if published else "name=*/date=*/data.parquet",
             sync_table="build-universe",
             order_by="universe, ts_code, trade_date",
             hive_partitioning=True,
@@ -358,11 +368,13 @@ def universe(ctx: QueryContext, universe=None, ts_code=None, trade_date=None,
     )
     filters: list[SqlFilter] = []
     if universe is not None:
-        filters.append(eq_filter("universe", universe, UNIVERSE_COLS))
+        filters.append(eq_filter("universe", UNIVERSE_ALIASES.get(universe, universe), UNIVERSE_COLS))
     if ts_code is not None:
         filters.append(in_filter("ts_code", ts_code, UNIVERSE_COLS))
     filters.extend(date_range_filters("trade_date", trade_date, start_date, end_date, UNIVERSE_COLS))
     df = repo.query(fields=fields, filters=filters, limit=limit, offset=offset)
+    if universe in UNIVERSE_ALIASES and "universe" in df.columns:
+        df["universe"] = universe
     return format_date_columns(df, ["trade_date"])
 
 

@@ -4,6 +4,7 @@ from pathlib import Path
 from zer0share.config import load_config
 from zer0share.query import QueryContext
 from zer0share.query import calendar, stock, index, industry, futures, options
+from zer0share.tacolake_release import DEFAULT_RELEASE_ID, resolve_release
 
 
 def _check_dates(kwargs: dict) -> None:
@@ -17,8 +18,56 @@ def _check_dates(kwargs: dict) -> None:
 
 
 class LocalPro:
-    def __init__(self, data_dir):
-        self._ctx = QueryContext(Path(data_dir))
+    def __init__(
+        self,
+        data_dir,
+        *,
+        universe_dir=None,
+        release_version: str | None = None,
+        data_version: str | None = None,
+    ):
+        self._ctx = QueryContext(
+            Path(data_dir),
+            Path(universe_dir) if universe_dir is not None else None,
+            release_version,
+            data_version,
+        )
+
+    @classmethod
+    def from_tacolake(
+        cls,
+        lake_root,
+        *,
+        release_id: str = DEFAULT_RELEASE_ID,
+        release_version: str | None = None,
+    ) -> "LocalPro":
+        release = resolve_release(
+            lake_root,
+            release_id=release_id,
+            release_version=release_version,
+        )
+        return cls(
+            release.raw_root,
+            universe_dir=release.derived_root,
+            release_version=release.release_version,
+            data_version=release.data_version,
+        )
+
+    @property
+    def data_dir(self) -> Path:
+        return self._ctx.data_dir
+
+    @property
+    def universe_dir(self) -> Path | None:
+        return self._ctx.universe_dir
+
+    @property
+    def release_version(self) -> str | None:
+        return self._ctx.release_version
+
+    @property
+    def data_version(self) -> str | None:
+        return self._ctx.data_version
 
     # Calendar
     def trade_cal(self, **kwargs):
@@ -76,6 +125,11 @@ class LocalPro:
     def universe(self, **kwargs):
         _check_dates(kwargs)
         return stock.universe(self._ctx, **kwargs)
+
+    def universe_as_of(self, spec, as_of):
+        from zer0share.universe_service import UniverseService
+
+        return UniverseService(self).as_of(spec, as_of)
 
     def pro_bar(self, **kwargs):
         _check_dates(kwargs)
@@ -187,6 +241,23 @@ class LocalPro:
         return method(**kwargs)
 
 
-def pro_api(config_path="config/settings.toml") -> LocalPro:
+def pro_api(
+    config_path="config/settings.toml",
+    *,
+    lake_root=None,
+    release_id: str | None = None,
+    release_version: str | None = None,
+) -> LocalPro:
     cfg = load_config(Path(config_path))
+    selected_lake = Path(lake_root) if lake_root is not None else cfg.tacolake_root
+    if selected_lake is not None:
+        return LocalPro.from_tacolake(
+            selected_lake,
+            release_id=release_id or cfg.tacolake_release_id,
+            release_version=(
+                release_version
+                if release_version is not None
+                else cfg.tacolake_release_version
+            ),
+        )
     return LocalPro(cfg.data_dir)

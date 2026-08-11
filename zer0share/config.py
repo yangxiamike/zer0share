@@ -13,6 +13,9 @@ class Config:
     schedule: dict[str, str]  # table_name → "HH:MM"
     wecom_webhook_url: str
     notifier_enabled: bool
+    tacolake_root: Path | None = None
+    tacolake_release_id: str = "a-share-daily-v1"
+    tacolake_release_version: str | None = None
 
 
 def _parse_schedule(raw_scheduler: dict) -> dict[str, str]:
@@ -37,6 +40,8 @@ def load_config(path: Path = Path("config/settings.toml")) -> Config:
     except tomllib.TOMLDecodeError as e:
         raise ValueError(f"配置文件格式错误: {e}") from e
     try:
+        lake = raw.get("tacolake", {})
+        lake_root = lake.get("root")
         return Config(
             tushare_token=raw["tushare"]["token"],
             data_dir=Path(raw["paths"]["data_dir"]),
@@ -45,6 +50,9 @@ def load_config(path: Path = Path("config/settings.toml")) -> Config:
             schedule=_parse_schedule(raw["scheduler"]),
             wecom_webhook_url=raw["notifier"]["wecom_webhook_url"],
             notifier_enabled=raw["notifier"]["enabled"],
+            tacolake_root=Path(lake_root) if lake_root else None,
+            tacolake_release_id=lake.get("release_id", "a-share-daily-v1"),
+            tacolake_release_version=lake.get("release_version"),
         )
     except KeyError as e:
         raise KeyError(f"配置文件缺少必要字段: {e}") from e
