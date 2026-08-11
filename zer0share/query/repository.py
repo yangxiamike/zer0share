@@ -245,3 +245,13 @@ class DailyPartitionRepository(BaseParquetRepository):
             limit=limit,
             offset=offset,
         )
+
+
+class YearPartitionRepository(DailyPartitionRepository):
+    """Daily-shaped table stored in year=YYYY partitions."""
+
+    def ensure_exists(self) -> None:
+        if not self.table_dir.is_dir() or not any(self.table_dir.glob("year=*/data.parquet")):
+            raise FileNotFoundError(
+                "stock_status_vendor data not found; run the controlled vendor import first"
+            )

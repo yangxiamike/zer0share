@@ -45,6 +45,14 @@ class LocalPro:
         _check_dates(kwargs)
         return stock.stock_st(self._ctx, **kwargs)
 
+    def stock_status_vendor(self, **kwargs):
+        _check_dates(kwargs)
+        return stock.stock_status_vendor(self._ctx, **kwargs)
+
+    def stock_status_daily(self, **kwargs):
+        _check_dates(kwargs)
+        return stock.stock_status_daily(self._ctx, **kwargs)
+
     def suspend_d(self, **kwargs):
         _check_dates(kwargs)
         return stock.suspend_d(self._ctx, **kwargs)
@@ -139,6 +147,8 @@ class LocalPro:
             "adj_factor": self.adj_factor,
             "daily_basic": self.daily_basic,
             "stock_st": self.stock_st,
+            "stock_status_vendor": self.stock_status_vendor,
+            "stock_status_daily": self.stock_status_daily,
             "suspend_d": self.suspend_d,
             "stk_limit": self.stk_limit,
             "index_daily": self.index_daily,

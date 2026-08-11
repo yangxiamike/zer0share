@@ -1,4 +1,6 @@
+import duckdb
 import pandas as pd
+from pathlib import Path
 
 from zer0share.catalog import (
     ADJ_FACTOR_SPEC,
@@ -6,6 +8,7 @@ from zer0share.catalog import (
     DAILY_BASIC_SPEC,
     DAILY_KLINE_SPEC,
     STOCK_ST_SPEC,
+    STOCK_STATUS_VENDOR_SPEC,
     STK_LIMIT_SPEC,
     SUSPEND_D_SPEC,
 )
@@ -14,12 +17,15 @@ from zer0share.query._helpers import format_date_columns
 from zer0share.query.repository import (
     BaseParquetRepository,
     DailyPartitionRepository,
+    YearPartitionRepository,
     SqlFilter,
     TableSpec,
     date_range_filters,
     eq_filter,
     in_filter,
 )
+from zer0share.stock_status_coverage import load_stock_status_coverage
+from zer0share.stock_status_integrity import verify_official_stock_st_integrity
 
 UNIVERSE_COLS = ["trade_date", "universe", "ts_code"]
 
@@ -87,6 +93,191 @@ def stock_st(ctx: QueryContext, ts_code=None, trade_date=None,
     return _daily_repo(ctx, STOCK_ST_SPEC).query(
         ts_code, trade_date, start_date, end_date, fields, limit=limit, offset=offset
     )
+
+
+def stock_status_vendor(ctx: QueryContext, ts_code=None, trade_date=None,
+                        start_date=None, end_date=None, fields=None,
+                        limit: int | None = None, offset: int | None = None) -> pd.DataFrame:
+    """Query the isolated, three-column vendor status table."""
+    repo = YearPartitionRepository(ctx, STOCK_STATUS_VENDOR_SPEC)
+    result = repo.query(
+        ts_code, trade_date, start_date, end_date, fields, limit=limit, offset=offset
+    )
+    return format_date_columns(result, ["trade_date"])
+
+
+def _status_source_files(ctx: QueryContext, table: str, pattern: str, *, start_date=None, end_date=None) -> tuple[list[str], bool]:
+    directory = ctx.data_dir / "stock" / table
+    files = sorted(directory.glob(pattern))
+    if start_date is not None or end_date is not None:
+        lower = start_date or "00000000"
+        upper = end_date or "99999999"
+        filtered = []
+        for path in files:
+            partition = path.parent.name
+            value = partition.removeprefix("date=").removeprefix("year=")
+            if value.isdigit() and lower <= value <= upper:
+                filtered.append(path)
+        files = filtered
+    return [str(path) for path in files], bool(files)
+
+
+def _normalised_code_values(ts_code) -> list[object] | None:
+    if ts_code is None:
+        return None
+    if isinstance(ts_code, str):
+        values = [item.strip() for item in ts_code.split(",") if item.strip()]
+    else:
+        values = [item for item in ts_code if item is not None and str(item).strip()]
+    if not values:
+        raise ValueError("ts_code cannot be empty")
+    return values
+
+
+def stock_status_daily(ctx: QueryContext, ts_code=None, trade_date=None,
+                       start_date=None, end_date=None, fields=None,
+                       limit: int | None = None, offset: int | None = None) -> pd.DataFrame:
+    """Return a daily-key ST status with official-first, vendor-gap fallback.
+
+    The daily k-line table defines the stock-date universe. Coverage is read
+    from the independently approved internal ledger; official stock_st rows
+    win on ledger-covered dates, vendor rows fill ledger-approved gaps, and
+    all other unresolved keys remain NULL/unknown.
+    """
+    selected = [
+        "trade_date", "ts_code", "is_st", "st_source", "st_quality"
+    ] if fields is None else [f.strip() for f in fields.split(",") if f.strip()] if isinstance(fields, str) else list(fields)
+    allowed = {"trade_date", "ts_code", "is_st", "st_source", "st_quality"}
+    unknown = [field for field in selected if field not in allowed]
+    if unknown:
+        raise ValueError(f"unknown fields: {', '.join(unknown)}")
+    coverage_ledger = load_stock_status_coverage(ctx.data_dir)
+
+    date_filters = date_range_filters(
+        "trade_date", trade_date, start_date, end_date,
+        ["trade_date", "ts_code"],
+    )
+    codes = _normalised_code_values(ts_code)
+    requested_start = trade_date or start_date
+    requested_end = trade_date or end_date
+    daily_source, daily_exists = _status_source_files(
+        ctx, "daily_kline", "date=*/data.parquet", start_date=requested_start, end_date=requested_end
+    )
+    if not daily_exists:
+        raise FileNotFoundError("daily_kline data not found; run `python main.py sync --table daily_kline` first")
+    daily_dates = [Path(path).parent.name.removeprefix("date=") for path in daily_source]
+    verify_official_stock_st_integrity(ctx.data_dir, coverage_ledger, daily_dates)
+    official_source, official_exists = _status_source_files(
+        ctx, "stock_st", "date=*/data.parquet", start_date=requested_start, end_date=requested_end
+    )
+    vendor_source, vendor_exists = _status_source_files(
+        ctx,
+        "stock_status_vendor",
+        "year=*/data.parquet",
+        start_date=requested_start[:4] if requested_start else None,
+        end_date=requested_end[:4] if requested_end else None,
+    )
+
+    def filters_for(alias: str) -> tuple[list[str], list[object]]:
+        clauses = [f"{alias}.{item.clause}" for item in date_filters]
+        params = [param for item in date_filters for param in item.params]
+        if codes is not None:
+            clauses.append(f"{alias}.ts_code IN ({', '.join('?' for _ in codes)})")
+            params.extend(codes)
+        return clauses, params
+
+    daily_clauses, daily_params = filters_for("d")
+    official_clauses, official_params = filters_for("o")
+    vendor_clauses, vendor_params = filters_for("v")
+    daily_where = " WHERE " + " AND ".join(daily_clauses) if daily_clauses else ""
+    official_where = " WHERE " + " AND ".join(official_clauses) if official_clauses else ""
+    vendor_where = " WHERE " + " AND ".join(vendor_clauses) if vendor_clauses else ""
+    coverage_rules = coverage_ledger["rules"]
+    coverage_holes = coverage_ledger["official_hole_days"]
+    coverage_start = max(requested_start or coverage_rules["official_proven_start"], coverage_rules["official_proven_start"])
+    coverage_end = min(requested_end or coverage_rules["official_proven_end"], coverage_rules["official_proven_end"])
+    if coverage_start <= coverage_end:
+        official_coverage = (
+            "SELECT strftime(day, '%Y%m%d') AS trade_date "
+            "FROM generate_series(CAST(? AS DATE), CAST(? AS DATE), INTERVAL 1 DAY) AS series(day) "
+            f"WHERE strftime(day, '%Y%m%d') NOT IN ({', '.join('?' for _ in coverage_holes)})"
+        )
+        official_coverage_params: list[object] = [
+            f"{coverage_start[:4]}-{coverage_start[4:6]}-{coverage_start[6:]}",
+            f"{coverage_end[:4]}-{coverage_end[4:6]}-{coverage_end[6:]}",
+            *coverage_holes,
+        ]
+    else:
+        official_coverage = (
+            "SELECT CAST(NULL AS VARCHAR) AS trade_date WHERE FALSE"
+        )
+        official_coverage_params = []
+    official_cte = (
+        "SELECT CAST(o.trade_date AS VARCHAR) AS trade_date, o.ts_code, TRUE AS official_is_st "
+        f"FROM read_parquet(?, hive_partitioning=true, union_by_name=true) o{official_where}"
+        if official_exists else
+        "SELECT CAST(NULL AS VARCHAR) AS trade_date, CAST(NULL AS VARCHAR) AS ts_code, "
+        "CAST(NULL AS BOOLEAN) AS official_is_st WHERE FALSE"
+    )
+    vendor_cte = (
+        "SELECT CAST(v.trade_date AS VARCHAR) AS trade_date, v.ts_code, "
+        "CAST(v.is_st AS BOOLEAN) AS vendor_is_st "
+        f"FROM read_parquet(?, hive_partitioning=true, union_by_name=true) v{vendor_where}"
+        if vendor_exists else
+        "SELECT CAST(NULL AS VARCHAR) AS trade_date, CAST(NULL AS VARCHAR) AS ts_code, "
+        "CAST(NULL AS BOOLEAN) AS vendor_is_st WHERE FALSE"
+    )
+    sql = f"""
+        WITH daily_keys AS (
+            SELECT CAST(d.trade_date AS VARCHAR) AS trade_date, d.ts_code
+            FROM read_parquet(?, hive_partitioning=true, union_by_name=true) d
+            {daily_where}
+        ), official_rows AS ({official_cte}),
+        official_coverage AS ({official_coverage}),
+        vendor_rows AS ({vendor_cte}),
+        resolved AS (
+            SELECT
+                d.trade_date,
+                d.ts_code,
+                CASE
+                    WHEN oc.trade_date IS NOT NULL THEN COALESCE(o.official_is_st, FALSE)
+                    WHEN v.vendor_is_st IS NOT NULL THEN v.vendor_is_st
+                    ELSE NULL
+                END AS is_st,
+                CASE
+                    WHEN oc.trade_date IS NOT NULL THEN 'zer0share_stock_st'
+                    WHEN v.vendor_is_st IS NOT NULL THEN 'vendor_stock_status'
+                    ELSE 'unknown'
+                END AS st_source,
+                CASE
+                    WHEN oc.trade_date IS NOT NULL THEN 'official_covered'
+                    WHEN v.vendor_is_st IS NOT NULL THEN 'official_gap_fallback'
+                    ELSE 'unknown'
+                END AS st_quality
+            FROM daily_keys d
+            LEFT JOIN official_rows o USING (trade_date, ts_code)
+            LEFT JOIN official_coverage oc USING (trade_date)
+            LEFT JOIN vendor_rows v USING (trade_date, ts_code)
+        )
+        SELECT {', '.join(selected)}
+        FROM resolved
+        ORDER BY trade_date, ts_code
+    """
+    params: list[object] = [daily_source, *daily_params]
+    if official_exists:
+        params.extend([official_source, *official_params])
+    params.extend(official_coverage_params)
+    if vendor_exists:
+        params.extend([vendor_source, *vendor_params])
+    if limit is not None:
+        sql += " LIMIT ?"
+        params.append(limit)
+    if offset is not None:
+        sql += " OFFSET ?"
+        params.append(offset)
+    with duckdb.connect() as connection:
+        result = connection.execute(sql, params).fetchdf()
+    return format_date_columns(result, ["trade_date"])
 
 
 def suspend_d(ctx: QueryContext, ts_code=None, trade_date=None,

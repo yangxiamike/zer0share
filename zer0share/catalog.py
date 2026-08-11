@@ -30,6 +30,7 @@ from zer0share.schema import (
     OPT_BASIC_COLS,
     OPT_DAILY_COLS,
     STOCK_ST_COLS,
+    STOCK_STATUS_VENDOR_COLS,
     STK_LIMIT_COLS,
     SUSPEND_D_COLS,
     SW_CLASSIFY_COLS,
@@ -95,6 +96,18 @@ STOCK_ST_SPEC = DailyTableSpec(
     order_by="ts_code, trade_date",
     hive_partitioning=True,
     union_by_name=True,
+)
+
+STOCK_STATUS_VENDOR_SPEC = DailyTableSpec(
+    name="stock_status_vendor",
+    path_parts=("stock", "stock_status_vendor"),
+    columns=STOCK_STATUS_VENDOR_COLS,
+    parquet_pattern="year=*/data.parquet",
+    sync_table="stock_status_vendor",
+    order_by="trade_date, ts_code",
+    hive_partitioning=True,
+    union_by_name=True,
+    first_date="20090105",
 )
 
 SUSPEND_D_SPEC = DailyTableSpec(
