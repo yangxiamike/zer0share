@@ -63,7 +63,7 @@ def resolve_release(
         manifest_path = _inside(root, pointer.get("manifest", ""), "release manifest")
         expected_version = pointer.get("release_version")
     else:
-        manifest_path = release_dir / f"{release_version}.json"
+        manifest_path = release_dir / release_version / "manifest.json"
         expected_version = release_version
 
     manifest = _load_json(manifest_path, "release manifest")

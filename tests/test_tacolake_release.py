@@ -41,9 +41,10 @@ def _write_release(tmp_path: Path, *, accepted=True):
             "ts_code": ["000001.SZ"],
         }
     ).to_parquet(universe / "data.parquet", index=False)
-    release_dir = tmp_path / "manifests" / "releases" / "a-share-daily-v1"
+    release_base = tmp_path / "manifests" / "releases" / "a-share-daily-v1"
+    release_dir = release_base / "20260811-v1"
     release_dir.mkdir(parents=True)
-    validation = release_dir / "validation-v1.json"
+    validation = release_dir / "validation.json"
     validation.write_text(
         json.dumps(
             {
@@ -53,7 +54,7 @@ def _write_release(tmp_path: Path, *, accepted=True):
         ),
         encoding="utf-8",
     )
-    manifest = release_dir / "20260811-v1.json"
+    manifest = release_dir / "manifest.json"
     manifest.write_text(
         json.dumps(
             {
@@ -70,7 +71,7 @@ def _write_release(tmp_path: Path, *, accepted=True):
         ),
         encoding="utf-8",
     )
-    (release_dir / "active.json").write_text(
+    (release_base / "active.json").write_text(
         json.dumps(
             {
                 "manifest_type": "active_release_pointer",
@@ -144,7 +145,14 @@ def test_pro_api_uses_optional_tacolake_config(tmp_path):
 
 def test_release_paths_cannot_escape_lake_root(tmp_path):
     _write_release(tmp_path)
-    manifest = tmp_path / "manifests" / "releases" / "a-share-daily-v1" / "20260811-v1.json"
+    manifest = (
+        tmp_path
+        / "manifests"
+        / "releases"
+        / "a-share-daily-v1"
+        / "20260811-v1"
+        / "manifest.json"
+    )
     payload = json.loads(manifest.read_text(encoding="utf-8"))
     payload["raw_root"] = "../outside"
     manifest.write_text(json.dumps(payload), encoding="utf-8")
