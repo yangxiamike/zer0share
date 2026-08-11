@@ -159,18 +159,43 @@ def sync(
 @click.option("--start-date", default=None, callback=_validate_date)
 @click.option("--end-date", default=None, callback=_validate_date)
 @click.option("--force", is_flag=True, default=False)
+@click.option("--historical-backfill", is_flag=True, default=False)
 def build_universe_cmd(
     trade_date: str | None,
     start_date: str | None,
     end_date: str | None,
     force: bool,
+    historical_backfill: bool,
 ) -> None:
     """构建股票池。"""
     if trade_date is not None and (start_date is not None or end_date is not None):
         raise click.UsageError("--date cannot be used with --start-date or --end-date")
+    if historical_backfill and (
+        trade_date is not None or start_date is not None or end_date is not None or force
+    ):
+        raise click.UsageError(
+            "--historical-backfill uses the fixed 20090105-20130103 range and "
+            "cannot be combined with date options or --force"
+        )
 
     cfg = load_config(Path("config/settings.toml"))
     init_logger(cfg.log_path)
+    if historical_backfill:
+        summary = build_universes_range(
+            cfg.data_dir,
+            start_date=dt.date(2009, 1, 5),
+            end_date=dt.date(2013, 1, 3),
+            incremental=True,
+            historical_backfill=True,
+        )
+        click.echo(
+            f"range: {summary['start_date']} ~ {summary['end_date']}, "
+            f"trading_days: {summary['trading_days']}, "
+            f"built: {summary['built_days']}, skipped: {summary['skipped_days']}"
+        )
+        for name, count in summary["counts"].items():
+            click.echo(f"{name}: {count}")
+        return
     if trade_date is not None:
         counts = build_universes(cfg.data_dir, _parse_date(trade_date))
         for name, count in counts.items():

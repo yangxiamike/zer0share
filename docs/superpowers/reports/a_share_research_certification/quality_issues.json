@@ -1,0 +1,61 @@
+{
+  "dataset_id": "zer0share_a_share_daily_research",
+  "registry_version": "1.0.0",
+  "updated_at": "2026-08-11",
+  "issues": [
+    {
+      "issue_id": "ASH-DQ-001",
+      "title": "SH/SZ daily_basic 缺失 13 个股票日",
+      "severity": "medium",
+      "scope": {"kind": "instrument_date", "rows": 13, "instruments": {"002604.SZ": 4, "300216.SZ": 5, "000939.SZ": 2, "000760.SZ": 2}, "period": "2020-2021"},
+      "status": "accepted",
+      "usage_action": "quarantine",
+      "rule": "只从该股票日的市值排名及依赖因子中跳过；不扩大为整日停用，不填充。"
+    },
+    {
+      "issue_id": "ASH-DQ-002",
+      "title": "研究解析后 SH/SZ stk_limit 剩余 3 个股票日",
+      "severity": "high",
+      "scope": {"kind": "instrument_date", "rows": 3, "keys": ["000022.SZ/20181219", "000022.SZ/20181220", "688033.SH/20190722"]},
+      "status": "contained",
+      "usage_action": "quarantine",
+      "rule": "对应股票日不可交易；unknown 不得当作正常涨跌停状态。"
+    },
+    {
+      "issue_id": "ASH-DQ-003",
+      "title": "申万一级历史区间存在源端断档",
+      "severity": "high",
+      "scope": {"kind": "instrument_date", "sh_sz_daily_keys": 14271032, "covered": 14032272, "missing": 238760, "coverage_pct": 98.3269},
+      "status": "accepted",
+      "usage_action": "quarantine",
+      "rule": "行业计算只使用行业已知股票日并报告覆盖率；非行业因子保留；不使用未来分类或其他行业源补洞。"
+    },
+    {
+      "issue_id": "ASH-DQ-004",
+      "title": "北交所不属于默认研究与交易范围",
+      "severity": "info",
+      "scope": {"kind": "dataset", "accepted_market": "CN-SH-SZ", "excluded_suffix": ".BJ"},
+      "status": "accepted",
+      "usage_action": "allow",
+      "rule": "默认结果仅称 SH/SZ，不把 BJ 排除记作数据缺口。"
+    },
+    {
+      "issue_id": "ASH-DQ-005",
+      "title": "000043.SZ 至 001914.SZ 历史代码连续性",
+      "severity": "high",
+      "scope": {"kind": "time_range", "legacy_ts_code": "000043.SZ", "legacy_through": "20191213", "canonical_ts_code": "001914.SZ", "canonical_from": "20191216", "recovered_daily_stock_dates": 2543},
+      "status": "resolved",
+      "usage_action": "patch",
+      "rule": "仅在显式研究读取层规范为 001914.SZ，保留 source_ts_code；原始 Parquet 不改，同日多来源冲突 fail-closed。"
+    },
+    {
+      "issue_id": "ASH-DQ-006",
+      "title": "研究基础池有 38 个 fail-closed 空分区",
+      "severity": "high",
+      "scope": {"kind": "time_range", "rows": 38, "warmup_2009_open_days": 19, "protected_existing_2013_open_days": 19, "first_nonempty": "20090206", "protected_period": "20130104-20130130"},
+      "status": "accepted",
+      "usage_action": "quarantine",
+      "rule": "2009 首 19 日为20日流动性热身；2013 的19个既有空分区按不覆盖边界保留。使用预构建池时跳过这些日期；基础表研究可自行设置热身和选股口径。"
+    }
+  ]
+}

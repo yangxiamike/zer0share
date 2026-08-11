@@ -630,3 +630,65 @@ def test_build_universes_range_defaults_start_after_latest_nonempty_universe(tmp
     assert summary["built_days"] == 1
     assert summary["skipped_days"] == 0
 
+
+def test_historical_build_uses_unified_status_and_writes_empty_pre_index_partitions(tmp_path):
+    trade_date = date(2009, 1, 30)
+    codes = [f"{i:06d}.SZ" for i in range(1, 21)]
+    SnapshotStore(tmp_path / "stock" / "basic" / "data.parquet").write(
+        _basic(codes, trade_date)
+    )
+    for offset in range(20):
+        day = trade_date - timedelta(days=19 - offset)
+        DailyPartitionStore(tmp_path / "stock" / "daily_kline").write(
+            day.strftime("%Y%m%d"), _daily(codes, day)
+        )
+    DailyPartitionStore(tmp_path / "stock" / "daily_basic").write(
+        trade_date.strftime("%Y%m%d"),
+        _daily_basic(codes, trade_date, list(range(1, 21))),
+    )
+    _write_default_status_tables(tmp_path, trade_date, codes)
+    _write_index_weights(
+        tmp_path,
+        date(2014, 10, 31),
+        {index_code: ["000002.SZ"] for index_code in INDEX_CODES},
+    )
+    status = pd.DataFrame(
+        {
+            "trade_date": [trade_date] * len(codes),
+            "ts_code": codes,
+            "is_st": [False] * 8 + [True, None] + [False] * 10,
+            "st_quality": ["official_gap_fallback"] * len(codes),
+        }
+    )
+
+    with patch("zer0share.universe.stock_query.stock_status_daily", return_value=status):
+        report = build_universes(
+            tmp_path, trade_date, return_report=True, historical_backfill=True
+        )
+        build_universes(tmp_path, trade_date, historical_backfill=True)
+
+    assert report["diagnostics"]["excluded_st"] == 1
+    assert report["diagnostics"]["excluded_unknown_st"] == 1
+    assert all(
+        report["index_status"][name]["status"] == "not_effective"
+        for name in ["univ_trade_hs300", "univ_trade_zz500", "univ_trade_zz1000"]
+    )
+    for name in ["univ_trade_hs300", "univ_trade_zz500", "univ_trade_zz1000"]:
+        path = (
+            tmp_path / "stock" / "universe" / f"name={name}"
+            / "date=20090130" / "data.parquet"
+        )
+        assert path.exists()
+        assert pd.read_parquet(path).empty
+
+    write_universe(
+        tmp_path,
+        "univ_research_base",
+        trade_date,
+        pd.DataFrame(
+            {"trade_date": [trade_date], "universe": ["univ_research_base"], "ts_code": ["999999.SZ"]}
+        ),
+    )
+    with patch("zer0share.universe.stock_query.stock_status_daily", return_value=status):
+        with pytest.raises(RuntimeError, match="historical universe partition conflict"):
+            build_universes(tmp_path, trade_date, historical_backfill=True)

@@ -26,6 +26,12 @@ from zer0share.query.repository import (
 )
 from zer0share.stock_status_coverage import load_stock_status_coverage
 from zer0share.stock_status_integrity import verify_official_stock_st_integrity
+from zer0share.security_code_resolution import (
+    CANONICAL_TS_CODE,
+    LEGACY_TS_CODE,
+    resolve_stk_limit_codes,
+    source_codes_for_research,
+)
 
 UNIVERSE_COLS = ["trade_date", "universe", "ts_code"]
 
@@ -296,6 +302,41 @@ def stk_limit(ctx: QueryContext, ts_code=None, trade_date=None,
     return _daily_repo(ctx, STK_LIMIT_SPEC).query(
         ts_code, trade_date, start_date, end_date, fields, limit=limit, offset=offset
     )
+
+
+def stk_limit_research(ctx: QueryContext, ts_code=None, trade_date=None,
+                       start_date=None, end_date=None, fields=None,
+                       limit: int | None = None, offset: int | None = None) -> pd.DataFrame:
+    """Query price limits with explicit historical security-code continuity."""
+    output_columns = [
+        "trade_date", "ts_code", "source_ts_code", "pre_close", "up_limit",
+        "down_limit", "code_resolution_quality",
+    ]
+    selected = output_columns if fields is None else (
+        [item.strip() for item in fields.split(",") if item.strip()]
+        if isinstance(fields, str) else list(fields)
+    )
+    unknown = [item for item in selected if item not in output_columns]
+    if unknown:
+        raise ValueError(f"unknown fields: {', '.join(unknown)}")
+
+    source_codes = source_codes_for_research(ts_code)
+    raw = _daily_repo(ctx, STK_LIMIT_SPEC).query(
+        source_codes, trade_date, start_date, end_date, STK_LIMIT_SPEC.columns
+    )
+    resolved = resolve_stk_limit_codes(raw)
+    requested_codes = _normalised_code_values(ts_code)
+    if requested_codes is not None:
+        canonical_codes = {
+            CANONICAL_TS_CODE if str(code) == LEGACY_TS_CODE else str(code)
+            for code in requested_codes
+        }
+        resolved = resolved.loc[resolved["ts_code"].isin(canonical_codes)]
+    if offset is not None:
+        resolved = resolved.iloc[offset:]
+    if limit is not None:
+        resolved = resolved.iloc[:limit]
+    return format_date_columns(resolved.loc[:, selected].reset_index(drop=True), ["trade_date"])
 
 
 def universe(ctx: QueryContext, universe=None, ts_code=None, trade_date=None,

@@ -61,6 +61,10 @@ class LocalPro:
         _check_dates(kwargs)
         return stock.stk_limit(self._ctx, **kwargs)
 
+    def stk_limit_research(self, **kwargs):
+        _check_dates(kwargs)
+        return stock.stk_limit_research(self._ctx, **kwargs)
+
     def index_daily(self, **kwargs):
         _check_dates(kwargs)
         return index.index_daily(self._ctx, **kwargs)
@@ -151,6 +155,7 @@ class LocalPro:
             "stock_status_daily": self.stock_status_daily,
             "suspend_d": self.suspend_d,
             "stk_limit": self.stk_limit,
+            "stk_limit_research": self.stk_limit_research,
             "index_daily": self.index_daily,
             "index_weight": self.index_weight,
             "universe": self.universe,
