@@ -16,6 +16,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MAIN_PATH = REPO_ROOT / "main.py"
+TACOLAKE_PUBLISH_PATH = REPO_ROOT / "scripts" / "run_daily_tacolake_publish.py"
 RUNNER_LOG = REPO_ROOT / "logs" / "evening-sync-runner.log"
 VENV_DIR = REPO_ROOT / ".venv"
 SITE_PACKAGES = VENV_DIR / "Lib" / "site-packages"
@@ -61,6 +62,16 @@ def parse_args() -> argparse.Namespace:
         "--probe-status",
         action="store_true",
         help="Run the read-only status command through the background runtime.",
+    )
+    parser.add_argument(
+        "--publish-tacolake",
+        action="store_true",
+        help="After every existing job succeeds, publish the verified day to tacolake.",
+    )
+    parser.add_argument(
+        "--tacolake-root",
+        type=Path,
+        help="Required with --publish-tacolake; the authoritative lake root.",
     )
     parser.add_argument(
         "--popup-result",
@@ -183,8 +194,41 @@ def run_job(job: EveningJob, logger: logging.Logger) -> int:
     return result.returncode
 
 
+def run_tacolake_publish(lake_root: Path, logger: logging.Logger) -> int:
+    if not TACOLAKE_PUBLISH_PATH.is_file():
+        raise FileNotFoundError(f"tacolake daily publisher not found: {TACOLAKE_PUBLISH_PATH}")
+    command = [
+        sys.executable,
+        str(TACOLAKE_PUBLISH_PATH),
+        "--lake-root",
+        str(lake_root.resolve()),
+        "--source-root",
+        str((REPO_ROOT / "data").resolve()),
+        "--execute",
+    ]
+    logger.info("tacolake_release started")
+    with RUNNER_LOG.open("a", encoding="utf-8") as output:
+        result = subprocess.run(
+            command,
+            cwd=REPO_ROOT,
+            stdin=subprocess.DEVNULL,
+            stdout=output,
+            stderr=subprocess.STDOUT,
+            env=child_environment(),
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            check=False,
+        )
+    if result.returncode == 0:
+        logger.info("tacolake_release completed")
+    else:
+        logger.error("tacolake_release failed with exit code %s", result.returncode)
+    return result.returncode
+
+
 def main() -> int:
     args = parse_args()
+    if args.publish_tacolake and args.tacolake_root is None:
+        raise ValueError("--publish-tacolake requires --tacolake-root")
     if args.popup_result:
         show_completion_popup(
             success=args.popup_result == "success",
@@ -204,6 +248,14 @@ def main() -> int:
                     "virtual_environment": str(VENV_DIR),
                     "site_packages": str(SITE_PACKAGES),
                     "runner_log": str(RUNNER_LOG),
+                    "tacolake_publish": {
+                        "enabled": args.publish_tacolake,
+                        "lake_root": (
+                            str(args.tacolake_root.resolve())
+                            if args.tacolake_root
+                            else None
+                        ),
+                    },
                     "jobs": [
                         {
                             "name": job.name,
@@ -250,6 +302,14 @@ def main() -> int:
             failures.append(job.name)
             logger.exception("%s failed unexpectedly", job.name)
 
+    if not failures and args.publish_tacolake:
+        try:
+            if run_tacolake_publish(args.tacolake_root, logger) != 0:
+                failures.append("tacolake_release")
+        except Exception:
+            failures.append("tacolake_release")
+            logger.exception("tacolake_release failed unexpectedly")
+
     if failures:
         logger.error(
             "evening sync finished with failures: %s", ", ".join(failures)
@@ -269,7 +329,7 @@ def main() -> int:
         success=True,
         message=(
             f"晚间同步已全部完成。\n\n"
-            f"{len(JOBS)} 项任务全部成功。\n"
+            f"{len(JOBS) + int(args.publish_tacolake)} 项任务全部成功。\n"
             f"完成时间：{datetime.now().astimezone():%Y-%m-%d %H:%M:%S}"
         ),
     )

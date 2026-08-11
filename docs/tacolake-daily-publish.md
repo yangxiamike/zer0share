@@ -36,4 +36,12 @@ uv run python scripts/publish_daily_tacolake_release.py `
 
 ## 正式调度边界
 
-发布器本身不修改 Windows 计划任务。正式任务接线必须在功能分支合并、路径复核和用户明确授权后单独执行。
+自动入口 `scripts/run_daily_tacolake_publish.py` 会读取本地 SSE 日历、跳过非交易日、识别已发布日期并自动选择首个无冲突版本号。
+
+晚间任务只有显式增加以下参数才会在原有同步和股票池全部成功后入湖：
+
+```text
+--publish-tacolake --tacolake-root D:\tacolake
+```
+
+开关默认关闭。正式任务接线必须在功能分支合并、路径复核和用户明确授权后单独执行。
