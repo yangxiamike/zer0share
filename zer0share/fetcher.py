@@ -73,6 +73,11 @@ class TushareFetcher:
     def fetch_stock_st(self, trade_date: str) -> pd.DataFrame:
         logger.debug(f"拉取ST股票列表: {trade_date}")
         df = self._pro.stock_st(trade_date=trade_date, fields=",".join(STOCK_ST_COLS))
+        if df is None:
+            raise RuntimeError(
+                f"stock_st returned no response object for {trade_date}; "
+                "refusing to prove an empty day"
+            )
         return _select_columns_or_empty(df, STOCK_ST_COLS)
 
     def fetch_suspend_d(self, trade_date: str) -> pd.DataFrame:

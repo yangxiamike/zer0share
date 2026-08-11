@@ -26,6 +26,7 @@ from zer0share.query.repository import (
 )
 from zer0share.stock_status_coverage import load_stock_status_coverage
 from zer0share.stock_status_integrity import verify_official_stock_st_integrity
+from zer0share.stock_status_daily_proof import runtime_official_coverage_dates
 from zer0share.security_code_resolution import (
     CANONICAL_TS_CODE,
     LEGACY_TS_CODE,
@@ -181,6 +182,7 @@ def stock_status_daily(ctx: QueryContext, ts_code=None, trade_date=None,
         raise FileNotFoundError("daily_kline data not found; run `python main.py sync --table daily_kline` first")
     daily_dates = [Path(path).parent.name.removeprefix("date=") for path in daily_source]
     verify_official_stock_st_integrity(ctx.data_dir, coverage_ledger, daily_dates)
+    post_baseline_coverage = runtime_official_coverage_dates(ctx.data_dir, daily_dates)
     official_source, official_exists = _status_source_files(
         ctx, "stock_st", "date=*/data.parquet", start_date=requested_start, end_date=requested_end
     )
@@ -207,24 +209,18 @@ def stock_status_daily(ctx: QueryContext, ts_code=None, trade_date=None,
     official_where = " WHERE " + " AND ".join(official_clauses) if official_clauses else ""
     vendor_where = " WHERE " + " AND ".join(vendor_clauses) if vendor_clauses else ""
     coverage_rules = coverage_ledger["rules"]
-    coverage_holes = coverage_ledger["official_hole_days"]
-    coverage_start = max(requested_start or coverage_rules["official_proven_start"], coverage_rules["official_proven_start"])
-    coverage_end = min(requested_end or coverage_rules["official_proven_end"], coverage_rules["official_proven_end"])
-    if coverage_start <= coverage_end:
-        official_coverage = (
-            "SELECT strftime(day, '%Y%m%d') AS trade_date "
-            "FROM generate_series(CAST(? AS DATE), CAST(? AS DATE), INTERVAL 1 DAY) AS series(day) "
-            f"WHERE strftime(day, '%Y%m%d') NOT IN ({', '.join('?' for _ in coverage_holes)})"
-        )
-        official_coverage_params: list[object] = [
-            f"{coverage_start[:4]}-{coverage_start[4:6]}-{coverage_start[6:]}",
-            f"{coverage_end[:4]}-{coverage_end[4:6]}-{coverage_end[6:]}",
-            *coverage_holes,
-        ]
+    coverage_holes = set(coverage_ledger["official_hole_days"])
+    frozen_coverage = {
+        day for day in daily_dates
+        if coverage_rules["official_proven_start"] <= day <= coverage_rules["official_proven_end"]
+        and day not in coverage_holes
+    }
+    covered_dates = sorted(frozen_coverage | set(post_baseline_coverage))
+    if covered_dates:
+        official_coverage = "SELECT * FROM (VALUES " + ", ".join("(?)" for _ in covered_dates) + ") AS dates(trade_date)"
+        official_coverage_params: list[object] = covered_dates
     else:
-        official_coverage = (
-            "SELECT CAST(NULL AS VARCHAR) AS trade_date WHERE FALSE"
-        )
+        official_coverage = "SELECT CAST(NULL AS VARCHAR) AS trade_date WHERE FALSE"
         official_coverage_params = []
     official_cte = (
         "SELECT CAST(o.trade_date AS VARCHAR) AS trade_date, o.ts_code, TRUE AS official_is_st "

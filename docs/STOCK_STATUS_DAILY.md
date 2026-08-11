@@ -43,6 +43,35 @@ coverage ledger. The production manifest identity is also frozen in code, so
 regenerating a self-consistent manifest after changing historical official data
 is rejected rather than silently establishing a new baseline.
 
+For trading days after the frozen 2026-08-07 boundary, official coverage is
+append-only. A successful `stock_st` sync writes, after the Parquet partition,
+one exclusive proof at
+`data/stock/stock_status_daily_proofs/date=YYYYMMDD/proof.json`. The proof
+binds the successful query status, partition path, row count, complete column
+list, exact file SHA-256, generation time, mode, synchronization frontier, and
+a canonical proof-body digest. Runtime coverage requires that proof and the
+current partition to agree exactly; a missing or modified proof or partition
+fails closed. A successful zero-row response is valid only when its Parquet
+schema and daily proof are both present. A missing response object is not a
+successful empty response and is rejected before any partition is written.
+
+The partition and proof are two append-only files, so a process failure can
+occur between their writes. A rerun never silently skips that half-committed
+date: every existing post-baseline `stock_st` partition must already have a
+valid matching proof. If it does not, sync stops and requires the explicit
+recovery procedure below.
+
+Recovery is intentionally explicit and never inferred from an existing
+partition or metadata frontier:
+
+```powershell
+uv run python scripts/build_stock_st_daily_proof.py `
+  --data-dir <data-dir> --trade-date YYYYMMDD --sync-frontier YYYYMMDD
+```
+
+This creates only a `post_sync_recovery` proof and uses exclusive creation, so
+it cannot rewrite an existing proof.
+
 Returned fields are `trade_date`, `ts_code`, `is_st`, `st_source`, and
 `st_quality`. Use the three-field projection for large panels. The vendor file
 only covers stock-date keys present in its source snapshot and is not a

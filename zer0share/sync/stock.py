@@ -4,6 +4,10 @@ from zer0share.catalog import (
 )
 from zer0share.storage import DailyPartitionStore, SnapshotStore
 from zer0share.sync._jobs import DailySyncJob, SnapshotSyncJob, SyncJob
+from zer0share.stock_status_daily_proof import (
+    verify_normal_sync_stock_st_daily_proof,
+    write_normal_sync_stock_st_daily_proof,
+)
 
 
 def build_jobs(cfg, fetcher) -> list[SyncJob]:
@@ -35,6 +39,8 @@ def build_jobs(cfg, fetcher) -> list[SyncJob]:
             fetch=fetcher.fetch_stock_st,
             store=DailyPartitionStore(d / "stock" / "stock_st"),
             write_empty=True,
+            on_partition_written=lambda trade_date: write_normal_sync_stock_st_daily_proof(d, trade_date),
+            on_partition_exists=lambda trade_date: verify_normal_sync_stock_st_daily_proof(d, trade_date),
         ),
         DailySyncJob(
             table_name=SUSPEND_D_SPEC.name, spec=SUSPEND_D_SPEC,

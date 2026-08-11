@@ -107,6 +107,14 @@ def test_fetch_basic_returns_all_documented_columns(mock_pro):
     assert len(df) == 1
 
 
+def test_fetch_stock_st_rejects_missing_response_object(mock_pro):
+    mock_pro.stock_st.return_value = None
+    fetcher = TushareFetcher("fake_token")
+
+    with pytest.raises(RuntimeError, match="no response object"):
+        fetcher.fetch_stock_st("20260811")
+
+
 def test_fetch_basic_requests_all_statuses_and_fields(mock_pro):
     mock_pro.stock_basic.return_value = pd.DataFrame([_basic_row()])
     fetcher = TushareFetcher("fake_token")

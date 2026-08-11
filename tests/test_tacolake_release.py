@@ -5,6 +5,14 @@ import pandas as pd
 import pytest
 
 from zer0share.api import LocalPro, pro_api
+from zer0share.tacolake_release import resolve_release
+
+
+@pytest.mark.parametrize("release_id", ["..", "../escape", "a/b", "C:\\escape"])
+def test_resolver_rejects_release_id_path_traversal(tmp_path, release_id):
+    tmp_path.mkdir(exist_ok=True)
+    with pytest.raises(ValueError, match="invalid release_id"):
+        resolve_release(tmp_path, release_id=release_id)
 
 
 def _write_release(tmp_path: Path, *, accepted=True):

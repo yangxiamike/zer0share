@@ -56,6 +56,8 @@ class DailySyncJob(SyncJob):
         exchange: str = "SSE",
         supports_date_range: bool = True,
         period: str = "day",
+        on_partition_written: Callable[[str], None] | None = None,
+        on_partition_exists: Callable[[str], None] | None = None,
     ):
         self.table_name = table_name
         self.spec = spec
@@ -65,6 +67,8 @@ class DailySyncJob(SyncJob):
         self.exchange = exchange
         self.supports_date_range = supports_date_range
         self.period = period
+        self.on_partition_written = on_partition_written
+        self.on_partition_exists = on_partition_exists
 
     def run(
         self,
@@ -119,6 +123,8 @@ class DailySyncJob(SyncJob):
 
         for i, trade_date in enumerate(trading_days):
             if self.store.exists(trade_date):
+                if self.on_partition_exists is not None:
+                    self.on_partition_exists(trade_date)
                 skipped_existing += 1
                 continue
 
@@ -149,10 +155,14 @@ class DailySyncJob(SyncJob):
 
             if df is not None and not df.empty:
                 self.store.write(trade_date, df)
+                if self.on_partition_written is not None:
+                    self.on_partition_written(trade_date)
                 success += 1
                 total_rows += len(df)
             elif self.write_empty:
                 self.store.write(trade_date, df if df is not None else pd.DataFrame())
+                if self.on_partition_written is not None:
+                    self.on_partition_written(trade_date)
                 empty += 1
             else:
                 empty += 1

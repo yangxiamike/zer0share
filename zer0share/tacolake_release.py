@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 
 DEFAULT_RELEASE_ID = "a-share-daily-v1"
+_RELEASE_COMPONENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,13 @@ def resolve_release(
     release_version: str | None = None,
 ) -> TacolakeRelease:
     """Resolve the active or explicitly pinned verified release."""
+    if not isinstance(release_id, str) or not _RELEASE_COMPONENT_RE.fullmatch(release_id):
+        raise ValueError(f"invalid release_id: {release_id!r}")
+    if release_version is not None and (
+        not isinstance(release_version, str)
+        or not _RELEASE_COMPONENT_RE.fullmatch(release_version)
+    ):
+        raise ValueError(f"invalid release_version: {release_version!r}")
     root = Path(lake_root).resolve()
     if not root.is_dir():
         raise FileNotFoundError(f"tacolake root not found: {root}")
