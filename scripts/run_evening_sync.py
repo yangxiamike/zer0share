@@ -28,6 +28,8 @@ class EveningJob:
     name: str
     time: str
     arguments: tuple[str, ...]
+    max_attempts: int = 1
+    retry_delay_seconds: int = 0
 
 
 JOBS = (
@@ -39,7 +41,13 @@ JOBS = (
     EveningJob("adj_factor", "18:50", ("sync", "--table", "adj_factor")),
     EveningJob("stock_st", "19:00", ("sync", "--table", "stock_st")),
     EveningJob("suspend_d", "19:10", ("sync", "--table", "suspend_d")),
-    EveningJob("index_weight", "19:20", ("sync", "--table", "index_weight")),
+    EveningJob(
+        "index_weight",
+        "19:20",
+        ("sync", "--table", "index_weight"),
+        max_attempts=2,
+        retry_delay_seconds=65,
+    ),
     EveningJob("build_universe", "19:30", ("build-universe",)),
 )
 
@@ -175,22 +183,36 @@ def child_environment() -> dict[str, str]:
 
 def run_job(job: EveningJob, logger: logging.Logger) -> int:
     command = [sys.executable, str(MAIN_PATH), *job.arguments]
-    logger.info("%s started", job.name)
-    with RUNNER_LOG.open("a", encoding="utf-8") as output:
-        result = subprocess.run(
-            command,
-            cwd=REPO_ROOT,
-            stdin=subprocess.DEVNULL,
-            stdout=output,
-            stderr=subprocess.STDOUT,
-            env=child_environment(),
-            creationflags=subprocess.CREATE_NO_WINDOW,
-            check=False,
+    for attempt in range(1, job.max_attempts + 1):
+        logger.info("%s started (attempt %s/%s)", job.name, attempt, job.max_attempts)
+        with RUNNER_LOG.open("a", encoding="utf-8") as output:
+            result = subprocess.run(
+                command,
+                cwd=REPO_ROOT,
+                stdin=subprocess.DEVNULL,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+                env=child_environment(),
+                creationflags=subprocess.CREATE_NO_WINDOW,
+                check=False,
+            )
+        if result.returncode == 0:
+            logger.info("%s completed", job.name)
+            return 0
+        logger.error(
+            "%s failed with exit code %s (attempt %s/%s)",
+            job.name,
+            result.returncode,
+            attempt,
+            job.max_attempts,
         )
-    if result.returncode == 0:
-        logger.info("%s completed", job.name)
-    else:
-        logger.error("%s failed with exit code %s", job.name, result.returncode)
+        if attempt < job.max_attempts:
+            logger.info(
+                "%s retrying in %s seconds",
+                job.name,
+                job.retry_delay_seconds,
+            )
+            time.sleep(job.retry_delay_seconds)
     return result.returncode
 
 
@@ -261,6 +283,8 @@ def main() -> int:
                             "name": job.name,
                             "time": job.time,
                             "arguments": list(job.arguments),
+                            "max_attempts": job.max_attempts,
+                            "retry_delay_seconds": job.retry_delay_seconds,
                         }
                         for job in JOBS
                     ],
