@@ -28,13 +28,16 @@ db_path = "db/meta.duckdb"
 log_path = "logs/pipeline.log"
 
 [scheduler]
-daily_kline_hour = 18
-daily_kline_minute = 0
-basic_hour = 8
-adj_factor_hour = 18
-adj_factor_minute = 5
-futures_hour = 17
-futures_start_minute = 0
+trade_cal = "18:00"
+basic = "18:10"
+daily_kline = "18:20"
+daily_basic = "18:30"
+stk_limit = "18:40"
+adj_factor = "18:50"
+stock_st = "19:00"
+suspend_d = "19:10"
+index_weight = "19:20"
+build_universe = "19:30"
 
 [notifier]
 wecom_webhook_url = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=YOUR_KEY"
@@ -173,23 +176,28 @@ uv run python main.py sync --table ft_limit --start-date 2024-01-01 --end-date 2
 
 ## 自动化调度
 
-启动后台定时任务，按配置自动在收盘后同步：
+内置 scheduler 只会在显式运行以下命令后启动：
 
 ```bash
 uv run python main.py scheduler start
 ```
 
-默认调度时间（可在 `settings.toml` 修改）：
+核心 evening-sync 时序如下（可在 `settings.toml` 修改）：
 
 | 任务 | 触发时间 | 说明 |
 |------|----------|------|
-| daily_kline | 每天 18:00 | 仅交易日写入数据，非交易日自动跳过 |
-| index_daily | 每天 18:00 | 同步宽基指数日线行情 |
-| adj_factor | 每天 18:05 | 仅交易日写入数据，非交易日自动跳过 |
-| basic | 每天 08:00 | 每日全量刷新 |
-| futures | 每天 17:00 起 | 依次同步 11 个期货任务，每个任务间隔 10 分钟 |
+| trade_cal | 每天 18:00 | 交易日历增量检查 |
+| basic | 每天 18:10 | 股票基础信息刷新 |
+| daily_kline | 每天 18:20 | 仅交易日写入数据，非交易日自动跳过 |
+| daily_basic | 每天 18:30 | 每日指标 |
+| stk_limit | 每天 18:40 | 涨跌停信息 |
+| adj_factor | 每天 18:50 | 复权因子 |
+| stock_st | 每天 19:00 | ST 状态 |
+| suspend_d | 每天 19:10 | 停复牌信息 |
+| index_weight | 每天 19:20 | 指数成分权重，失败时按正式流程重试 |
+| build_universe | 每天 19:30 | 数据表同步完成后，增量构建全部股票池 |
 
-> 调度器需保持进程运行。生产环境建议配合 `systemd` 或 `supervisor` 管理进程。
+> 当前 Windows 正式环境使用 `zer0share-evening-sync` 运行同一套核心流程。只允许二选一：Windows 任务启用时不得再启动内置 scheduler。内置 scheduler 不会自动启动，并对每个任务设置 `max_instances=1`，长任务不会与自身下一轮重叠。
 
 ---
 
