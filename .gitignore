@@ -32,3 +32,14 @@ uv.lock
 
 # Claude local config
 .claude/
+
+# Local historical audit artifacts (keep in the protected source worktree only)
+/docs/superpowers/reports/2026-08-10-stock-st-phase1-holes-reconstruction.json
+/docs/superpowers/reports/a_share_research_certification/pre_build_audit.json
+/docs/superpowers/reports/tushare_daily_20090105_20161230/availability_audit.json
+/docs/superpowers/reports/tushare_daily_20090105_20161230/dry_run.json
+/docs/superpowers/reports/tushare_daily_20090105_20161230/publish.json
+/docs/superpowers/reports/tushare_daily_20090105_20161230/request_ledger.jsonl
+/docs/superpowers/reports/tushare_daily_20090105_20161230/publish_ledger.jsonl
+/docs/superpowers/reports/tushare_daily_20090105_20161230/sw_history_audit.json
+/scripts/899_polluted_days.json
